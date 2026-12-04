@@ -116,7 +116,10 @@ in Detection API mode. v0.1.3 therefore adds a second layer:
   **document-start**, not on DOMContentLoaded, because the notice is created
   before the DOM is ready and would otherwise stay closed,
 - scans custom `aabc-*` / `antiadblock-*` hosts and removes them when they look
-  like a full-screen overlay.
+  like a full-screen overlay,
+- as a last resort, removes an **empty** `div`/`section` host that is
+  fixed/absolute, has `z-index >= 1000` and covers at least 40% of the viewport
+  even when its closed root was created before the hook.
 
 The notice is a closed-shadow-root component, so without the forced-open hook
 the DOM guard cannot see it even when the wall is in the top frame.

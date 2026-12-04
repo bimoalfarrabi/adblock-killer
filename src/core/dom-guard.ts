@@ -357,6 +357,46 @@ export function createDomGuard(options: DomGuardOptions): DomGuard {
     return removed;
   }
 
+  /**
+   * A notice can be created before the attachShadow hook (or with a declarative
+   * shadow root), so its closed root stays inaccessible. Its host is still a
+   * fixed, high-z, full-screen, empty div. Remove that host as a last resort.
+   */
+  function scanClosedShadowHosts(): number {
+    if (!forceOpenShadowRoots) return 0;
+    let removed = 0;
+    try {
+      const view = document.defaultView;
+      const vw = view?.innerWidth ?? 0;
+      const vh = view?.innerHeight ?? 0;
+      if (vw <= 0 || vh <= 0) return 0;
+      const viewport = vw * vh;
+      for (const element of document.querySelectorAll("div, section")) {
+        try {
+          if (element.shadowRoot) continue;
+          if (element.childElementCount > 0) continue;
+          if ((element.textContent ?? "").trim().length > 0) continue;
+          const style = computedStyle(element);
+          if (!style) continue;
+          if (style.position !== "fixed" && style.position !== "absolute") continue;
+          const z = Number.parseInt(style.zIndex, 10);
+          if (!Number.isFinite(z) || z < 1000) continue;
+          const rect = realRect(element);
+          if (rect.width * rect.height < viewport * 0.4) continue;
+          element.remove();
+          removed += 1;
+          safeReport({ type: "overlay-removed", detail: "closed shadow host", at: Date.now() });
+          scheduleRestore();
+        } catch {
+          // best-effort
+        }
+      }
+    } catch (error) {
+      log.debug("closed shadow host scan failed", error);
+    }
+    return removed;
+  }
+
   function scanDocument(): number {
     let removed = 0;
     try {
@@ -365,6 +405,7 @@ export function createDomGuard(options: DomGuardOptions): DomGuard {
         lastBroadWalk = Date.now();
         if (removed === 0) removed += scanRoot(document, false);
         removed += scanAabcHosts();
+        removed += scanClosedShadowHosts();
         removed += scanShadowRoots();
       }
     } catch (error) {

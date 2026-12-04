@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AdBlock Killer
 // @namespace    https://github.com/bimoalfarrabi/adblock-killer
-// @version      0.1.4
+// @version      0.1.5
 // @description  Tampermonkey userscript that neutralizes anti-adblock detection and removes adblock walls.
 // @author       bimoalfarrabi
 // @match        *://*/*
@@ -700,6 +700,39 @@
       }
       return removed;
     }
+    function scanClosedShadowHosts() {
+      if (!forceOpenShadowRoots) return 0;
+      let removed = 0;
+      try {
+        const view = document.defaultView;
+        const vw = view?.innerWidth ?? 0;
+        const vh = view?.innerHeight ?? 0;
+        if (vw <= 0 || vh <= 0) return 0;
+        const viewport = vw * vh;
+        for (const element of document.querySelectorAll("div, section")) {
+          try {
+            if (element.shadowRoot) continue;
+            if (element.childElementCount > 0) continue;
+            if ((element.textContent ?? "").trim().length > 0) continue;
+            const style = computedStyle(element);
+            if (!style) continue;
+            if (style.position !== "fixed" && style.position !== "absolute") continue;
+            const z = Number.parseInt(style.zIndex, 10);
+            if (!Number.isFinite(z) || z < 1e3) continue;
+            const rect = realRect(element);
+            if (rect.width * rect.height < viewport * 0.4) continue;
+            element.remove();
+            removed += 1;
+            safeReport({ type: "overlay-removed", detail: "closed shadow host", at: Date.now() });
+            scheduleRestore();
+          } catch {
+          }
+        }
+      } catch (error) {
+        log.debug("closed shadow host scan failed", error);
+      }
+      return removed;
+    }
     function scanDocument() {
       let removed = 0;
       try {
@@ -708,6 +741,7 @@
           lastBroadWalk = Date.now();
           if (removed === 0) removed += scanRoot(document, false);
           removed += scanAabcHosts();
+          removed += scanClosedShadowHosts();
           removed += scanShadowRoots();
         }
       } catch (error) {
@@ -1783,7 +1817,7 @@
     const header = document.createElement("div");
     header.style.cssText = "display:flex;justify-content:space-between;gap:12px;margin-bottom:6px";
     const title = document.createElement("strong");
-    title.textContent = true ? `AdBlock Killer v${"0.1.4"}` : "AdBlock Killer";
+    title.textContent = true ? `AdBlock Killer v${"0.1.5"}` : "AdBlock Killer";
     const close = document.createElement("button");
     close.type = "button";
     close.textContent = "x";
@@ -1890,7 +1924,7 @@
     installPanel({ getEvents: () => events, settings, log });
     try {
       globalWindow.__adblockKiller = {
-        version: true ? "0.1.4" : "dev",
+        version: true ? "0.1.5" : "dev",
         adapter: adapter?.id ?? null,
         events
       };

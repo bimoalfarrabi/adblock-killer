@@ -136,6 +136,33 @@ describe("dom guard", () => {
     expect(report.mock.calls.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("removes an empty fixed host whose closed root predates the hook", () => {
+    const host = document.createElement("div");
+    host.style.cssText = "position:fixed;inset:0;z-index:2147483647";
+    document.body.appendChild(host);
+    const root = host.attachShadow({ mode: "closed" });
+    root.innerHTML = '<div id="hidden-notice">Adblocker detected</div>';
+    host.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 800);
+
+    const report: ReportMock = vi.fn<(event: GuardEvent) => void>();
+    const restore = vi.fn(restorePageState);
+    const guard = createDomGuard({
+      selectors: [],
+      textPatterns: [],
+      forceOpenShadowRoots: true,
+      log: makeLogger(),
+      report,
+      restore,
+    });
+
+    // Deliberately no installEarlyHooks()/start(): the root stays closed.
+    expect(host.shadowRoot).toBeNull();
+    const removed = guard.scan();
+    expect(removed).toBeGreaterThanOrEqual(1);
+    expect(document.body.contains(host)).toBe(false);
+    guard.stop();
+  });
+
   it("force-opens a closed shadow root installed before start()", () => {
     const report: ReportMock = vi.fn<(event: GuardEvent) => void>();
     const restore = vi.fn(restorePageState);
