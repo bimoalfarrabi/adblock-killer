@@ -1,0 +1,40 @@
+{
+  "name": "adblock-killer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tampermonkey userscript that neutralizes anti-adblock detection and removes adblock walls.",
+  "author": "bimoalfarrabi",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://github.com/bimoalfarrabi/adblock-killer",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bimoalfarrabi/adblock-killer.git"
+  },
+  "userscript": {
+    "name": "AdBlock Killer",
+    "namespace": "https://github.com/bimoalfarrabi/adblock-killer",
+    "match": "*://*/*",
+    "runAt": "document-start",
+    "grant": "none"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "fixture": "node scripts/serve-fixture.mjs",
+    "verify:fixture": "node scripts/verify-brave.mjs",
+    "verify:live": "node scripts/verify-live.mjs",
+    "smoke:sites": "node scripts/smoke-sites.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "playwright": "^1.65.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

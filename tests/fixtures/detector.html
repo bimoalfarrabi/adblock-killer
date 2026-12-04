@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdBlock Killer detector fixture</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 40px; }
+  .content { max-width: 680px; }
+  /* Simulates the filter-list rule that hides bait elements in Brave. */
+  .ad-banner, .ads-banner, .adbanner, .banner-ad, .sponsor-ad, .adsbox, .ad-slot { display: none !important; }
+  #abk-wall { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; background: rgba(15, 23, 42, .78); }
+  .wall-card { background: #111827; color: #e5e7eb; padding: 32px; border-radius: 14px; max-width: 420px; text-align: center; }
+  .wall-card h1 { font-size: 22px; margin: 0 0 12px; }
+  .wall-card p { margin: 0; line-height: 1.5; }
+  .wall-card button { margin-top: 18px; padding: 10px 18px; border: 0; border-radius: 8px; background: #6366f1; color: #fff; font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="content">
+  <h1>Fixture article</h1>
+  <p id="content">This content must stay readable after the guard runs.</p>
+</main>
+
+<script src="/dist/adblock-killer.user.js"></script>
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const forceWall = params.has("forceWall");
+  const reInject = params.has("reInject");
+  const reasons = [];
+
+  function addWall() {
+    if (document.getElementById("abk-wall")) return;
+    const wall = document.createElement("div");
+    wall.id = "abk-wall";
+    wall.setAttribute("role", "dialog");
+    wall.innerHTML = '<div class="wall-card"><h1>AdBlock Detected</h1><p>We\'ve detected that you\'re using Brave Shields. Please turn it off to view the content.</p><button id="abk-disabled">I\'ve disabled it</button></div>';
+    document.body.appendChild(wall);
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    document.body.style.filter = "blur(2px)";
+    document.body.classList.add("modal-open");
+  }
+
+  function show() {
+    window.__detector = { ran: true, wallShown: true, reasons: reasons.slice() };
+    addWall();
+    if (reInject) {
+      setTimeout(addWall, 300);
+      setTimeout(addWall, 700);
+      setTimeout(addWall, 1200);
+    }
+  }
+
+  if (forceWall) {
+    show();
+    return;
+  }
+
+  if (navigator.brave) reasons.push("navigator.brave");
+
+  for (const className of ["ads-banner", "sponsor-ad", "adbanner", "banner-ad"]) {
+    const bait = document.createElement("div");
+    bait.className = className;
+    bait.style.cssText = "position:absolute;left:-9999px;top:-9999px;width:300px;height:250px;";
+    document.body.appendChild(bait);
+    if (bait.offsetHeight === 0 || getComputedStyle(bait).display === "none") {
+      reasons.push("bait:" + className);
+    }
+  }
+
+  // Anti-tamper control: an element the page itself hid inline must stay hidden.
+  // If the userscript fakes this one too, the detector knows the page is lying.
+  const control = document.createElement("div");
+  control.className = "ads-banner";
+  control.style.cssText = "display:none;position:absolute;left:-9999px;top:-9999px;width:300px;height:250px;";
+  document.body.appendChild(control);
+  if (getComputedStyle(control).display !== "none" || control.offsetHeight !== 0) {
+    reasons.push("control:tampered");
+  }
+
+  fetch("/pagead2/adsbygoogle.js")
+    .then(function (response) {
+      if (!response.ok) reasons.push("probe:status-" + response.status);
+    })
+    .catch(function () { reasons.push("probe:rejected"); })
+    .finally(function () {
+      if (reasons.length) show();
+      else window.__detector = { ran: true, wallShown: false, reasons: [] };
+    });
+
+  setTimeout(function () {
+    if (!window.__detector) {
+      window.__detector = { ran: true, wallShown: !!document.getElementById("abk-wall"), reasons: reasons.slice() };
+    }
+  }, 900);
+})();
+</script>
+</body>
+</html>

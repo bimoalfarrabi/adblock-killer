@@ -1,0 +1,136 @@
+/**
+ * E2E verification against the local fixture.
+ *
+ * Usage:
+ *   npm run fixture            # in another terminal
+ *   node scripts/verify-brave.mjs [--headless] [--executable /path/to/brave]
+ *
+ * The script launches Chromium (or Brave when available), injects the built
+ * userscript with an init script so it runs before the page, and asserts that
+ * the wall never appears and the detector reports no reasons.
+ */
+import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const headless = !args.includes("--headed");
+const executableArg = args.indexOf("--executable");
+const executable = executableArg >= 0 ? args[executableArg + 1] : undefined;
+const baseUrl = process.env.FIXTURE_URL ?? "http://127.0.0.1:8787";
+
+let chromium;
+try {
+  ({ chromium } = await import("playwright"));
+} catch {
+  console.error("playwright is not installed. Run: npm i -D playwright && npx playwright install chromium");
+  process.exit(2);
+}
+
+const userscript = await readFile(new URL("../dist/adblock-killer.user.js", import.meta.url), "utf8");
+const browser = await chromium.launch({ headless, executablePath: executable });
+
+const candidates = [];
+if (executable && existsSync(executable)) candidates.push({ name: "custom", path: executable });
+for (const path of [
+  "/usr/bin/brave-browser",
+  "/usr/bin/brave",
+  "/opt/brave.com/brave/brave",
+  "/snap/bin/brave",
+]) {
+  if (existsSync(path)) candidates.push({ name: "brave", path });
+}
+
+async function run(label, contextOptions) {
+  const context = await browser.newContext(contextOptions);
+  await context.addInitScript(() => {
+    try {
+      Object.defineProperty(navigator, "brave", {
+        value: { isBrave: () => Promise.resolve(true) },
+        configurable: true,
+      });
+    } catch (error) {}
+  });
+  await context.addInitScript({ content: userscript });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto(`${baseUrl}/tests/fixtures/detector.html`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(1500);
+
+  const result = await page.evaluate(() => ({
+    detector: window.__detector ?? null,
+    wall: Boolean(document.querySelector("#abk-wall")),
+    bodyOverflow: document.body.style.overflow,
+    bodyFilter: document.body.style.filter,
+    events: (window.__adblockKiller?.events ?? []).map((event) => event.type),
+    adapter: window.__adblockKiller?.adapter ?? null,
+  }));
+
+  await context.close();
+  return { label, ...result, errors };
+}
+
+async function runWallRemoval() {
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    try {
+      Object.defineProperty(navigator, "brave", {
+        value: { isBrave: () => Promise.resolve(true) },
+        configurable: true,
+      });
+    } catch (error) {}
+  });
+  await context.addInitScript({ content: userscript });
+  const page = await context.newPage();
+  await page.goto(`${baseUrl}/tests/fixtures/detector.html?forceWall=1&reInject=1`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(2500);
+  const result = await page.evaluate(() => ({
+    wall: Boolean(document.querySelector("#abk-wall")),
+    bodyOverflow: document.body.style.overflow,
+    bodyFilter: document.body.style.filter,
+    hasModalClass: document.body.classList.contains("modal-open"),
+    events: (window.__adblockKiller?.events ?? []).map((event) => event.type),
+  }));
+  await context.close();
+  return result;
+}
+
+const results = [];
+results.push(await run("default", {}));
+results.push(
+  await run("brave-ua", {
+    userAgent:
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Brave/131",
+  }),
+);
+const wall = await runWallRemoval();
+
+let failed = false;
+for (const result of results) {
+  const ok =
+    result.detector?.wallShown === false &&
+    result.wall === false &&
+    result.events.includes("network-faked");
+  if (!ok) failed = true;
+  console.log(`\n[${ok ? "PASS" : "FAIL"}] ${result.label}`);
+  console.log(`  adapter: ${result.adapter}`);
+  console.log(`  wall: ${result.wall}`);
+  console.log(`  detector reasons: ${JSON.stringify(result.detector?.reasons ?? [])}`);
+  console.log(`  events: ${result.events.join(", ") || "(none)"}`);
+  if (result.errors.length) console.log(`  page errors: ${result.errors.join(" | ")}`);
+}
+
+const wallOk =
+  wall.wall === false &&
+  wall.bodyOverflow !== "hidden" &&
+  wall.bodyFilter === "" &&
+  !wall.hasModalClass &&
+  wall.events.includes("overlay-removed");
+if (!wallOk) failed = true;
+console.log(`\n[${wallOk ? "PASS" : "FAIL"}] wall-removal`);
+console.log(`  wall: ${wall.wall}`);
+console.log(`  overflow: "${wall.bodyOverflow}"  filter: "${wall.bodyFilter}"  modal-open: ${wall.hasModalClass}`);
+console.log(`  events: ${wall.events.join(", ") || "(none)"}`);
+
+await browser.close();
+process.exit(failed ? 1 : 0);

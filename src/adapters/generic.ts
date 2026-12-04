@@ -1,0 +1,48 @@
+import type { SiteAdapter } from "../core/types";
+
+export const genericAdapter: SiteAdapter = {
+  id: "generic",
+  label: "Generic",
+  match: (url: URL): boolean => url.protocol === "http:" || url.protocol === "https:",
+  overlayTextPatterns: [
+    /adblock(?:er)?\s*(?:detected|found|enabled|is\s*on|active)/i,
+    /ad\s*-?\s*block(?:er)?\s*(?:detected|found|enabled|is\s*on|active)/i,
+    /(?:detected|found|noticed).{0,40}(?:ad\s*-?\s*block(?:er)?|brave\s*shields?)/i,
+    /disable.{0,40}(?:ad\s*-?\s*block(?:er)?|blocker|shields?)/i,
+    /turn\s*off.{0,40}(?:ad\s*-?\s*block(?:er)?|blocker|shields?)/i,
+    /brave\s*shields?/i,
+    /whitelist.{0,30}(?:us|site)/i,
+    /support\s+us.{0,40}(?:disable|whitelist)/i,
+  ],
+  overlaySelectors: [
+    '[class*="adblock"]',
+    '[id*="adblock"]',
+    '[class*="adblocker"]',
+    '[id*="adblocker"]',
+    '[class*="ad-block"]',
+    '[id*="ad-block"]',
+    '[class*="blocker-modal"]',
+    '[id*="blocker-modal"]',
+  ],
+  detectionUrls: [
+    /googlesyndication\.com/i,
+    /doubleclick\.net/i,
+    /adsbygoogle/i,
+    /taboola\.com/i,
+    /outbrain\.com/i,
+    /fingerprint/i,
+    /openfpcdn/i,
+    /flushpersist/i,
+  ],
+  baitSelectors: [
+    ".ads-banner",
+    ".sponsor-ad",
+    ".adbanner",
+    ".banner-ad",
+    ".adsbox",
+    ".ad-banner",
+    ".ad-slot",
+    ".ad-container",
+    ".adblock-honeypot",
+  ],
+};
