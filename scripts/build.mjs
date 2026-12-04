@@ -35,6 +35,9 @@ const options = {
   legalComments: "none",
   sourcemap: false,
   minify: false,
+  define: {
+    __ABK_VERSION__: JSON.stringify(pkg.version),
+  },
   logLevel: "info",
 };
 

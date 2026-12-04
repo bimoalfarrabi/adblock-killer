@@ -122,7 +122,8 @@ function buildPanel(options: PanelOptions): PanelState {
   const header = document.createElement("div");
   header.style.cssText = "display:flex;justify-content:space-between;gap:12px;margin-bottom:6px";
   const title = document.createElement("strong");
-  title.textContent = "AdBlock Killer";
+  title.textContent =
+    typeof __ABK_VERSION__ === "string" ? `AdBlock Killer v${__ABK_VERSION__}` : "AdBlock Killer";
   const close = document.createElement("button");
   close.type = "button";
   close.textContent = "x";

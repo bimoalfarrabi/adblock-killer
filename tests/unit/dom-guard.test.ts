@@ -136,6 +136,33 @@ describe("dom guard", () => {
     expect(report.mock.calls.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("force-opens a closed shadow root installed before start()", () => {
+    const report: ReportMock = vi.fn<(event: GuardEvent) => void>();
+    const restore = vi.fn(restorePageState);
+    const guard = createDomGuard({
+      selectors: [],
+      textPatterns: [],
+      forceOpenShadowRoots: true,
+      log: makeLogger(),
+      report,
+      restore,
+    });
+    // Simulates the AABC script creating the notice before DOMContentLoaded.
+    guard.installEarlyHooks();
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = host.attachShadow({ mode: "closed" });
+    root.innerHTML =
+      '<div id="early-wall" style="position:fixed;inset:0;z-index:9999"><p>Adblocker detected</p><button>I\'ve disabled it</button></div>';
+
+    expect(root.mode).toBe("open");
+    const removed = guard.scan();
+    expect(removed).toBeGreaterThanOrEqual(1);
+    expect(root.getElementById("early-wall")).toBeNull();
+    guard.stop();
+  });
+
   it("force-opens a closed shadow root and removes a wall inside it", () => {
     const report: ReportMock = vi.fn<(event: GuardEvent) => void>();
     const restore = vi.fn(restorePageState);

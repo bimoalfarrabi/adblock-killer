@@ -11,6 +11,8 @@ export interface DomGuardOptions {
 }
 
 export interface DomGuard {
+  /** Install the attachShadow hook immediately (document-start). */
+  installEarlyHooks(): void;
   start(): void;
   stop(): void;
   scan(): number;
@@ -255,6 +257,7 @@ export function createDomGuard(options: DomGuardOptions): DomGuard {
   let lastBroadWalk = 0;
   let reportedStyleRestore = false;
   let restoreAttachShadow: (() => void) | null = null;
+  let earlyHooksInstalled = false;
 
   const safeReport = (event: GuardEvent): void => {
     try {
@@ -431,6 +434,7 @@ export function createDomGuard(options: DomGuardOptions): DomGuard {
   }
 
   function hookAttachShadow(): void {
+    if (restoreAttachShadow) return;
     try {
       const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow");
       if (!descriptor || typeof descriptor.value !== "function") return;
@@ -492,9 +496,31 @@ export function createDomGuard(options: DomGuardOptions): DomGuard {
     stop();
   };
 
+  /**
+   * Must run at document-start. The AntiAdBlock Core notice creates a closed
+   * shadow root before DOMContentLoaded, so waiting for start() would miss it.
+   */
+  function installEarlyHooks(): void {
+    if (earlyHooksInstalled) return;
+    earlyHooksInstalled = true;
+    hookAttachShadow();
+    try {
+      let inspected = 0;
+      for (const host of document.querySelectorAll("*")) {
+        if (inspected >= MAX_SHADOW_NODES) break;
+        inspected += 1;
+        const root = (host as Element).shadowRoot;
+        if (root && root.mode === "open") watchShadowRoot(root);
+      }
+    } catch (error) {
+      log.debug("initial shadow walk failed", error);
+    }
+  }
+
   function start(): void {
     if (stopped) return;
     startedAt = Date.now();
+    installEarlyHooks();
     try {
       observer = new MutationObserver((mutations) => {
         if (stopped) return;
@@ -513,18 +539,6 @@ export function createDomGuard(options: DomGuardOptions): DomGuard {
     } catch (error) {
       log.debug("observer install failed", error);
       observer = null;
-    }
-    hookAttachShadow();
-    try {
-      let inspected = 0;
-      for (const host of document.querySelectorAll("*")) {
-        if (inspected >= MAX_SHADOW_NODES) break;
-        inspected += 1;
-        const root = (host as Element).shadowRoot;
-        if (root && root.mode === "open") watchShadowRoot(root);
-      }
-    } catch (error) {
-      log.debug("initial shadow walk failed", error);
     }
     try {
       timer = setTimeout(tick, FAST_RESCAN_INTERVAL);
@@ -582,6 +596,7 @@ export function createDomGuard(options: DomGuardOptions): DomGuard {
   }
 
   return {
+    installEarlyHooks,
     start,
     stop,
     scan(): number {

@@ -65,6 +65,8 @@ import { installPanel } from "./ui/panel";
     restore: restorePageState,
   });
 
+  guard.installEarlyHooks();
+
   const startGuard = (): void => {
     guard.start();
   };
@@ -87,6 +89,7 @@ import { installPanel } from "./ui/panel";
 
   try {
     globalWindow.__adblockKiller = {
+      version: typeof __ABK_VERSION__ === "string" ? __ABK_VERSION__ : "dev",
       adapter: adapter?.id ?? null,
       events,
     };

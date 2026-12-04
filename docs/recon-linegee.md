@@ -112,7 +112,9 @@ in Detection API mode. v0.1.3 therefore adds a second layer:
 - cancels `antiadblockcore.com` requests with `@webRequest` and the dynamic
   script hook, including tags that carry `data-aabc-site`,
 - force-opens closed shadow roots for the `linegee`, `intercelestial` and
-  `antiadblockcore` adapters,
+  `antiadblockcore` adapters. The `attachShadow` hook is installed at
+  **document-start**, not on DOMContentLoaded, because the notice is created
+  before the DOM is ready and would otherwise stay closed,
 - scans custom `aabc-*` / `antiadblock-*` hosts and removes them when they look
   like a full-screen overlay.
 

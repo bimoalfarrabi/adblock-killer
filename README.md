@@ -51,8 +51,8 @@ automatically.
 ## Debug panel
 
 Press `Alt+Shift+A` to toggle a panel with the last events: removed overlays,
-faked probes and restored page state. The panel is isolated in a shadow root and
-never appears inside iframes.
+faked probes and restored page state. The title shows the installed version. The
+panel is isolated in a shadow root and never appears inside iframes.
 
 Settings are stored in `localStorage` under `adblock-killer:settings`:
 

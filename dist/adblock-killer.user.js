@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AdBlock Killer
 // @namespace    https://github.com/bimoalfarrabi/adblock-killer
-// @version      0.1.3
+// @version      0.1.4
 // @description  Tampermonkey userscript that neutralizes anti-adblock detection and removes adblock walls.
 // @author       bimoalfarrabi
 // @match        *://*/*
@@ -609,6 +609,7 @@
     let lastBroadWalk = 0;
     let reportedStyleRestore = false;
     let restoreAttachShadow = null;
+    let earlyHooksInstalled = false;
     const safeReport = (event) => {
       try {
         report(event);
@@ -771,6 +772,7 @@
       }
     }
     function hookAttachShadow() {
+      if (restoreAttachShadow) return;
       try {
         const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow");
         if (!descriptor || typeof descriptor.value !== "function") return;
@@ -825,9 +827,26 @@
     const onPagehide = () => {
       stop();
     };
+    function installEarlyHooks() {
+      if (earlyHooksInstalled) return;
+      earlyHooksInstalled = true;
+      hookAttachShadow();
+      try {
+        let inspected = 0;
+        for (const host of document.querySelectorAll("*")) {
+          if (inspected >= MAX_SHADOW_NODES) break;
+          inspected += 1;
+          const root = host.shadowRoot;
+          if (root && root.mode === "open") watchShadowRoot(root);
+        }
+      } catch (error) {
+        log.debug("initial shadow walk failed", error);
+      }
+    }
     function start() {
       if (stopped) return;
       startedAt = Date.now();
+      installEarlyHooks();
       try {
         observer = new MutationObserver((mutations) => {
           if (stopped) return;
@@ -846,18 +865,6 @@
       } catch (error) {
         log.debug("observer install failed", error);
         observer = null;
-      }
-      hookAttachShadow();
-      try {
-        let inspected = 0;
-        for (const host of document.querySelectorAll("*")) {
-          if (inspected >= MAX_SHADOW_NODES) break;
-          inspected += 1;
-          const root = host.shadowRoot;
-          if (root && root.mode === "open") watchShadowRoot(root);
-        }
-      } catch (error) {
-        log.debug("initial shadow walk failed", error);
       }
       try {
         timer = setTimeout(tick, FAST_RESCAN_INTERVAL);
@@ -909,6 +916,7 @@
       }
     }
     return {
+      installEarlyHooks,
       start,
       stop,
       scan() {
@@ -1775,7 +1783,7 @@
     const header = document.createElement("div");
     header.style.cssText = "display:flex;justify-content:space-between;gap:12px;margin-bottom:6px";
     const title = document.createElement("strong");
-    title.textContent = "AdBlock Killer";
+    title.textContent = true ? `AdBlock Killer v${"0.1.4"}` : "AdBlock Killer";
     const close = document.createElement("button");
     close.type = "button";
     close.textContent = "x";
@@ -1863,6 +1871,7 @@
       report,
       restore: restorePageState
     });
+    guard.installEarlyHooks();
     const startGuard = () => {
       guard.start();
     };
@@ -1881,6 +1890,7 @@
     installPanel({ getEvents: () => events, settings, log });
     try {
       globalWindow.__adblockKiller = {
+        version: true ? "0.1.4" : "dev",
         adapter: adapter?.id ?? null,
         events
       };
