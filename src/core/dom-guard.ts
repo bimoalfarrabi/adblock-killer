@@ -4,6 +4,7 @@ export interface DomGuardOptions {
   selectors: string[];
   textPatterns: RegExp[];
   aggressive?: boolean;
+  forceOpenShadowRoots?: boolean;
   log: Logger;
   report: (event: GuardEvent) => void;
   restore: () => void;
@@ -241,7 +242,7 @@ function removeBackdropSiblings(wall: Element): number {
 }
 
 export function createDomGuard(options: DomGuardOptions): DomGuard {
-  const { selectors, textPatterns, aggressive = false, log, report, restore } = options;
+  const { selectors, textPatterns, aggressive = false, forceOpenShadowRoots = false, log, report, restore } = options;
 
   const shadowObservers = new Set<MutationObserver>();
   const pendingNodes = new Set<Element>();
@@ -338,6 +339,21 @@ export function createDomGuard(options: DomGuardOptions): DomGuard {
     return removed;
   }
 
+  function scanAabcHosts(): number {
+    let removed = 0;
+    try {
+      for (const element of document.querySelectorAll("*")) {
+        const tag = element.tagName.toLowerCase();
+        if (!tag.includes("aabc") && !tag.includes("antiadblock")) continue;
+        if (!isOverlayLike(element)) continue;
+        removed += removeWall(element, "aabc host");
+      }
+    } catch (error) {
+      log.debug("aabc host scan failed", error);
+    }
+    return removed;
+  }
+
   function scanDocument(): number {
     let removed = 0;
     try {
@@ -345,6 +361,7 @@ export function createDomGuard(options: DomGuardOptions): DomGuard {
       if (Date.now() - lastBroadWalk >= FULL_SCAN_MIN_GAP_MS) {
         lastBroadWalk = Date.now();
         if (removed === 0) removed += scanRoot(document, false);
+        removed += scanAabcHosts();
         removed += scanShadowRoots();
       }
     } catch (error) {
@@ -419,7 +436,10 @@ export function createDomGuard(options: DomGuardOptions): DomGuard {
       if (!descriptor || typeof descriptor.value !== "function") return;
       const original = descriptor.value;
       const patched: typeof original = function (this: Element, init: ShadowRootInit) {
-        const root = original.call(this, init);
+        const requested = init && init.mode === "closed" && forceOpenShadowRoots
+          ? { ...init, mode: "open" as const }
+          : init;
+        const root = original.call(this, requested);
         if (root && root.mode === "open") watchShadowRoot(root);
         return root;
       };

@@ -135,4 +135,30 @@ describe("dom guard", () => {
     expect(document.getElementById("paywall")).toBeNull();
     expect(report.mock.calls.length).toBeGreaterThanOrEqual(1);
   });
+
+  it("force-opens a closed shadow root and removes a wall inside it", () => {
+    const report: ReportMock = vi.fn<(event: GuardEvent) => void>();
+    const restore = vi.fn(restorePageState);
+    const guard = createDomGuard({
+      selectors: [],
+      textPatterns: [],
+      forceOpenShadowRoots: true,
+      log: makeLogger(),
+      report,
+      restore,
+    });
+    guard.start();
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = host.attachShadow({ mode: "closed" });
+    root.innerHTML =
+      '<div id="shadow-wall" style="position:fixed;inset:0;z-index:9999"><p>Adblocker detected</p><button>I\'ve disabled it</button></div>';
+
+    expect(root.mode).toBe("open");
+    const removed = guard.scan();
+    expect(removed).toBeGreaterThanOrEqual(1);
+    expect(root.getElementById("shadow-wall")).toBeNull();
+    guard.stop();
+  });
 });

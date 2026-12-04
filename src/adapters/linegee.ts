@@ -43,6 +43,7 @@ export const linegeeAdapter: SiteAdapter = {
     /fstatic\.netpub\.media/i,
     /hostileconductive\.com/i,
   ],
+  forceOpenShadowRoots: true,
   baitSelectors: [
     ".isAd",
     ".contentad",

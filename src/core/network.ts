@@ -327,6 +327,36 @@ export function installNetworkHooks(options: NetworkHookOptions): () => void {
       if (intercepted.has(element)) return;
       intercepted.add(element);
       if (interceptedScripts.length < MAX_TRACKED_SCRIPTS) interceptedScripts.push(element);
+
+      const isAabcScript = (url: string): boolean => {
+        try {
+          if (element.hasAttribute("data-aabc-site")) return true;
+        } catch {
+          // attribute access can throw on exotic elements
+        }
+        return /antiadblockcore\.com|antiadblock|\baabc\b/i.test(url);
+      };
+
+      const nativeSetAttribute = element.setAttribute.bind(element);
+      try {
+        Object.defineProperty(element, "setAttribute", {
+          configurable: true,
+          value(name: string, value: string): void {
+            if (String(name).toLowerCase() === "data-aabc-site") {
+              (element as unknown as { __abkBlocked?: boolean }).__abkBlocked = true;
+              try {
+                element.removeAttribute("src");
+              } catch {
+                // best-effort
+              }
+            }
+            nativeSetAttribute(name, value);
+          },
+        });
+      } catch (error) {
+        log.debug("script attribute interception failed", error);
+      }
+
       Object.defineProperty(element, "src", {
         configurable: true,
         enumerable: true,
@@ -341,12 +371,25 @@ export function installNetworkHooks(options: NetworkHookOptions): () => void {
         },
         set(value: unknown): void {
           const url = String(value);
-          if (matchesDetection(url)) {
-            reportOnce(url);
-            fireLoadLater(element);
-            return;
-          }
-          element.setAttribute("src", url);
+          // Defer by a microtask so a data-aabc-site attribute set right after
+          // src is still seen before the browser starts the request.
+          queueMicrotask(() => {
+            try {
+              if ((element as unknown as { __abkBlocked?: boolean }).__abkBlocked || isAabcScript(url)) {
+                reportOnce(url);
+                fireLoadLater(element);
+                return;
+              }
+              if (matchesDetection(url)) {
+                reportOnce(url);
+                fireLoadLater(element);
+                return;
+              }
+              nativeSetAttribute("src", url);
+            } catch (error) {
+              log.debug("deferred script src failed", error);
+            }
+          });
         },
       });
     };

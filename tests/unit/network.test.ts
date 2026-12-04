@@ -203,6 +203,7 @@ describe("installNetworkHooks", () => {
 
     const normal = document.createElement("script");
     normal.src = "https://example.com/app.js";
+    await tick();
     expect(normal.getAttribute("src")).toBe("https://example.com/app.js");
     expect(normal.src).toBe("https://example.com/app.js");
   });

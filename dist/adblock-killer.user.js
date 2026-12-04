@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         AdBlock Killer
 // @namespace    https://github.com/bimoalfarrabi/adblock-killer
-// @version      0.1.2
+// @version      0.1.3
 // @description  Tampermonkey userscript that neutralizes anti-adblock detection and removes adblock walls.
 // @author       bimoalfarrabi
 // @match        *://*/*
 // @run-at       document-start
 // @grant        none
+// @webRequest  [{"selector":"*://antiadblockcore.com/*","action":"cancel"},{"selector":"*://*.antiadblockcore.com/*","action":"cancel"}]
 // @homepageURL  https://github.com/bimoalfarrabi/adblock-killer
 // @supportURL   https://github.com/bimoalfarrabi/adblock-killer/issues
 // @updateURL    https://github.com/bimoalfarrabi/adblock-killer/raw/main/dist/adblock-killer.user.js
@@ -15,6 +16,26 @@
 
 "use strict";
 (() => {
+  // src/adapters/antiadblock.ts
+  var antiadblockAdapter = {
+    id: "antiadblockcore",
+    label: "AntiAdBlock Core",
+    match: (url) => url.hostname === "antiadblockcore.com" || url.hostname.endsWith(".antiadblockcore.com"),
+    overlayTextPatterns: [
+      /adblocker\s*detected/i,
+      /how\s*to\s*disable\s*your\s*adblocker/i,
+      /powered\s*by\s*antiadblock/i
+    ],
+    overlaySelectors: [
+      '[class*="aabc"]',
+      '[id*="aabc"]',
+      '[class*="antiadblock"]',
+      '[id*="antiadblock"]'
+    ],
+    detectionUrls: [/antiadblockcore\.com/i],
+    forceOpenShadowRoots: true
+  };
+
   // src/adapters/generic.ts
   var genericAdapter = {
     id: "generic",
@@ -96,6 +117,7 @@
       /flushpersist\.com/i,
       /openfpcdn\.io/i
     ],
+    forceOpenShadowRoots: true,
     baitSelectors: [".ads-banner", ".sponsor-ad", ".adbanner", ".banner-ad"]
   };
 
@@ -132,6 +154,7 @@
       /fstatic\.netpub\.media/i,
       /hostileconductive\.com/i
     ],
+    forceOpenShadowRoots: true,
     baitSelectors: [
       ".isAd",
       ".contentad",
@@ -152,7 +175,12 @@
   };
 
   // src/adapters/index.ts
-  var adapters = [intercelestialAdapter, linegeeAdapter, genericAdapter];
+  var adapters = [
+    intercelestialAdapter,
+    linegeeAdapter,
+    antiadblockAdapter,
+    genericAdapter
+  ];
   function resolveAdapter(url, disabled = []) {
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     for (const adapter of adapters) {
@@ -569,7 +597,7 @@
     return removed;
   }
   function createDomGuard(options) {
-    const { selectors, textPatterns, aggressive = false, log, report, restore } = options;
+    const { selectors, textPatterns, aggressive = false, forceOpenShadowRoots = false, log, report, restore } = options;
     const shadowObservers = /* @__PURE__ */ new Set();
     const pendingNodes = /* @__PURE__ */ new Set();
     let observer = null;
@@ -657,6 +685,20 @@
       }
       return removed;
     }
+    function scanAabcHosts() {
+      let removed = 0;
+      try {
+        for (const element of document.querySelectorAll("*")) {
+          const tag = element.tagName.toLowerCase();
+          if (!tag.includes("aabc") && !tag.includes("antiadblock")) continue;
+          if (!isOverlayLike(element)) continue;
+          removed += removeWall(element, "aabc host");
+        }
+      } catch (error) {
+        log.debug("aabc host scan failed", error);
+      }
+      return removed;
+    }
     function scanDocument() {
       let removed = 0;
       try {
@@ -664,6 +706,7 @@
         if (Date.now() - lastBroadWalk >= FULL_SCAN_MIN_GAP_MS) {
           lastBroadWalk = Date.now();
           if (removed === 0) removed += scanRoot(document, false);
+          removed += scanAabcHosts();
           removed += scanShadowRoots();
         }
       } catch (error) {
@@ -733,7 +776,8 @@
         if (!descriptor || typeof descriptor.value !== "function") return;
         const original = descriptor.value;
         const patched = function(init) {
-          const root = original.call(this, init);
+          const requested = init && init.mode === "closed" && forceOpenShadowRoots ? { ...init, mode: "open" } : init;
+          const root = original.call(this, requested);
           if (root && root.mode === "open") watchShadowRoot(root);
           return root;
         };
@@ -1157,6 +1201,31 @@
         if (intercepted.has(element)) return;
         intercepted.add(element);
         if (interceptedScripts.length < MAX_TRACKED_SCRIPTS) interceptedScripts.push(element);
+        const isAabcScript = (url) => {
+          try {
+            if (element.hasAttribute("data-aabc-site")) return true;
+          } catch {
+          }
+          return /antiadblockcore\.com|antiadblock|\baabc\b/i.test(url);
+        };
+        const nativeSetAttribute = element.setAttribute.bind(element);
+        try {
+          Object.defineProperty(element, "setAttribute", {
+            configurable: true,
+            value(name, value) {
+              if (String(name).toLowerCase() === "data-aabc-site") {
+                element.__abkBlocked = true;
+                try {
+                  element.removeAttribute("src");
+                } catch {
+                }
+              }
+              nativeSetAttribute(name, value);
+            }
+          });
+        } catch (error) {
+          log.debug("script attribute interception failed", error);
+        }
         Object.defineProperty(element, "src", {
           configurable: true,
           enumerable: true,
@@ -1171,12 +1240,23 @@
           },
           set(value) {
             const url = String(value);
-            if (matchesDetection(url)) {
-              reportOnce(url);
-              fireLoadLater(element);
-              return;
-            }
-            element.setAttribute("src", url);
+            queueMicrotask(() => {
+              try {
+                if (element.__abkBlocked || isAabcScript(url)) {
+                  reportOnce(url);
+                  fireLoadLater(element);
+                  return;
+                }
+                if (matchesDetection(url)) {
+                  reportOnce(url);
+                  fireLoadLater(element);
+                  return;
+                }
+                nativeSetAttribute("src", url);
+              } catch (error) {
+                log.debug("deferred script src failed", error);
+              }
+            });
           }
         });
       };
@@ -1778,6 +1858,7 @@
       selectors: adapter?.overlaySelectors ?? [],
       textPatterns: adapter?.overlayTextPatterns ?? [],
       aggressive: settings.aggressive,
+      forceOpenShadowRoots: adapter?.forceOpenShadowRoots ?? /(?:^|\.)aabc\.|antiadblock/i.test(location.hostname),
       log,
       report,
       restore: restorePageState

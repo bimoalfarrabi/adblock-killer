@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adapters, resolveAdapter } from "../../src/adapters";
+import { antiadblockAdapter } from "../../src/adapters/antiadblock";
 import { genericAdapter } from "../../src/adapters/generic";
 import { intercelestialAdapter } from "../../src/adapters/intercelestial";
 import { linegeeAdapter } from "../../src/adapters/linegee";
@@ -42,6 +43,11 @@ describe("adapters", () => {
     expect(resolveAdapter(new URL("https://www.linegee.net/article.html"))?.id).toBe("linegee");
   });
 
+  it("resolves antiadblockcore.com to its own adapter", () => {
+    expect(resolveAdapter(new URL("https://antiadblockcore.com/s/demo.js"))?.id).toBe("antiadblockcore");
+    expect(antiadblockAdapter.forceOpenShadowRoots).toBe(true);
+  });
+
   it("resolves other sites to the generic adapter", () => {
     expect(resolveAdapter(new URL("https://example.com/article"))?.id).toBe("generic");
     expect(resolveAdapter(new URL("http://example.com/article"))?.id).toBe("generic");
@@ -63,7 +69,12 @@ describe("adapters", () => {
   });
 
   it("registers adapters in site-first order", () => {
-    expect(adapters.map((adapter) => adapter.id)).toEqual(["intercelestial", "linegee", "generic"]);
+    expect(adapters.map((adapter) => adapter.id)).toEqual([
+      "intercelestial",
+      "linegee",
+      "antiadblockcore",
+      "generic",
+    ]);
   });
 
   it("matches hostnames as specified", () => {

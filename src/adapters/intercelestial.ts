@@ -27,5 +27,6 @@ export const intercelestialAdapter: SiteAdapter = {
     /flushpersist\.com/i,
     /openfpcdn\.io/i,
   ],
+  forceOpenShadowRoots: true,
   baitSelectors: [".ads-banner", ".sponsor-ad", ".adbanner", ".banner-ad"],
 };

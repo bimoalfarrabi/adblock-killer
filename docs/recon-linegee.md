@@ -102,3 +102,19 @@ covered by `tests/fixtures/aabc.html` and a negative control.
 3. adds a capture-phase listener as a fallback.
 
 The site handler therefore takes its normal path and never renders the wall.
+
+### Recovery mode notice
+
+AntiAdBlock Core runs in **Recovery mode** by default, and in that mode the
+notice is rendered by its own script — the `aabc:detection` event is only sent
+in Detection API mode. v0.1.3 therefore adds a second layer:
+
+- cancels `antiadblockcore.com` requests with `@webRequest` and the dynamic
+  script hook, including tags that carry `data-aabc-site`,
+- force-opens closed shadow roots for the `linegee`, `intercelestial` and
+  `antiadblockcore` adapters,
+- scans custom `aabc-*` / `antiadblock-*` hosts and removes them when they look
+  like a full-screen overlay.
+
+The notice is a closed-shadow-root component, so without the forced-open hook
+the DOM guard cannot see it even when the wall is in the top frame.

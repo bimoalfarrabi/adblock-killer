@@ -58,6 +58,8 @@ import { installPanel } from "./ui/panel";
     selectors: adapter?.overlaySelectors ?? [],
     textPatterns: adapter?.overlayTextPatterns ?? [],
     aggressive: settings.aggressive,
+    forceOpenShadowRoots:
+      adapter?.forceOpenShadowRoots ?? /(?:^|\.)aabc\.|antiadblock/i.test(location.hostname),
     log,
     report,
     restore: restorePageState,

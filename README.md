@@ -26,7 +26,7 @@ scripts and makes the probes report a healthy page.
 | Layer | Behavior |
 | --- | --- |
 | Stealth hooks | Makes bait elements report a non-zero box, overrides `display:none` / `visibility:hidden` for bait elements, and hides `navigator.brave` |
-| AABC guard | Rewrites the AntiAdBlock Core `aabc:detection` event and `window.AABC_DETECTION` so the site handler sees `detected: false` |
+| AABC guard | Blocks the AntiAdBlock Core script, force-opens its shadow root, and rewrites `aabc:detection` / `window.AABC_DETECTION` to `detected: false` |
 | Network hooks | Answers adblock probe requests with a synthetic `200`, so a blocked probe does not look blocked |
 | DOM guard | Finds adblock walls by text + overlay geometry, removes the container, and restores scroll / blur / pointer-events |
 | Adapters | Per-site selectors and probe patterns: `intercelestial.com` and `linegee.net`, plus a generic fallback |

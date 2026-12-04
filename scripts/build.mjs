@@ -4,6 +4,11 @@ import { context } from "esbuild";
 const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const meta = pkg.userscript;
 
+const webRequestLine =
+  Array.isArray(meta.webRequest) && meta.webRequest.length > 0
+    ? `// @webRequest  ${JSON.stringify(meta.webRequest)}\n`
+    : "";
+
 const banner = `// ==UserScript==
 // @name         ${meta.name}
 // @namespace    ${meta.namespace}
@@ -13,7 +18,7 @@ const banner = `// ==UserScript==
 // @match        ${meta.match}
 // @run-at       ${meta.runAt}
 // @grant        ${meta.grant}
-// @homepageURL  ${pkg.homepage}
+${webRequestLine}// @homepageURL  ${pkg.homepage}
 // @supportURL   ${pkg.homepage}/issues
 // @updateURL    ${pkg.homepage}/raw/main/dist/adblock-killer.user.js
 // @downloadURL  ${pkg.homepage}/raw/main/dist/adblock-killer.user.js

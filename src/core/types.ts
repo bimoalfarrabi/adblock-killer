@@ -35,6 +35,11 @@ export interface SiteAdapter {
   detectionUrls?: RegExp[];
   /** Additional bait element selectors used by this site's detector. */
   baitSelectors?: string[];
+  /**
+   * Force closed shadow roots to open so the DOM guard can inspect and remove
+   * a wall that hides inside one.
+   */
+  forceOpenShadowRoots?: boolean;
   /** Runs once after the core hooks are installed. */
   init?: (ctx: AdapterContext) => void;
 }
