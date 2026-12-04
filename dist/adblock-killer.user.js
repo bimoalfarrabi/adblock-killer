@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AdBlock Killer
 // @namespace    https://github.com/bimoalfarrabi/adblock-killer
-// @version      0.1.0
+// @version      0.1.1
 // @description  Tampermonkey userscript that neutralizes anti-adblock detection and removes adblock walls.
 // @author       bimoalfarrabi
 // @match        *://*/*
@@ -93,8 +93,53 @@
     baitSelectors: [".ads-banner", ".sponsor-ad", ".adbanner", ".banner-ad"]
   };
 
+  // src/adapters/linegee.ts
+  var linegeeAdapter = {
+    id: "linegee",
+    label: "Linegee",
+    match: (url) => url.hostname === "linegee.net" || url.hostname.endsWith(".linegee.net"),
+    overlayTextPatterns: [
+      /adblock\s*detected/i,
+      /brave\s*shields?/i,
+      /turn\s*(it|them)\s*off/i,
+      /i['’]ve\s*disabled/i,
+      /disable.{0,40}(adblock|blocker|shield)/i
+    ],
+    overlaySelectors: [
+      '[class*="adblock"]',
+      '[id*="adblock"]',
+      '[class*="adblocker"]',
+      '[id*="adblocker"]',
+      '[class*="blocker-modal"]',
+      '[id*="blocker-modal"]'
+    ],
+    detectionUrls: [
+      /popunder\.gif/i,
+      /d3dq75ilej3qlf\.cloudfront\.net/i,
+      /fstatic\.netpub\.media/i,
+      /hostileconductive\.com/i
+    ],
+    baitSelectors: [
+      ".isAd",
+      ".contentad",
+      ".google_ad",
+      ".googleAdsense",
+      ".googleAd300x250",
+      ".insertad",
+      ".header-ad-wrapper",
+      ".homeAd",
+      ".homeAd2",
+      ".iframe-ads",
+      ".item-advertising",
+      ".leaderAdvert",
+      ".horizontalAd",
+      ".horizontal_ads",
+      ".idGoogleAdsense"
+    ]
+  };
+
   // src/adapters/index.ts
-  var adapters = [intercelestialAdapter, genericAdapter];
+  var adapters = [intercelestialAdapter, linegeeAdapter, genericAdapter];
   function resolveAdapter(url, disabled = []) {
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     for (const adapter of adapters) {
@@ -111,6 +156,7 @@
     "ads",
     "advert",
     "advertisement",
+    "advertising",
     "adblock",
     "adblocker",
     "ad-banner",
@@ -145,6 +191,24 @@
     "ad_leaderboard"
   ];
   var BAIT_ATTRIBUTES = ["data-ad", "data-ad-slot", "data-google-query-id"];
+  var KNOWN_BAIT_NAMES = /* @__PURE__ */ new Set([
+    "isad",
+    "contentad",
+    "google_ad",
+    "googleadsense",
+    "googlead300x250",
+    "insertad",
+    "header-ad-wrapper",
+    "homead",
+    "homead2",
+    "iframe-ads",
+    "item-advertising",
+    "leaderadvert",
+    "horizontalad",
+    "horizontal_ads",
+    "idgoogleadsense"
+  ]);
+  var CAMEL_AD_PATTERN = /(?:^|[a-z])(?:Ad|AD)(?:[A-Z0-9]|$)/;
   var escapeToken = (token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   var tokenSource = BAIT_TOKENS.map(escapeToken).join("|");
   var BAIT_PATTERN = new RegExp(
@@ -191,8 +255,31 @@
     if (FAST_PATH_SUBSTRINGS.some((needle) => lower.includes(needle))) {
       result = BAIT_PATTERN.test(haystack);
     }
+    if (!result) {
+      const classes = classNameOf(element).split(/\s+/).filter(Boolean);
+      if (classes.some((name) => KNOWN_BAIT_NAMES.has(name.toLowerCase()))) {
+        result = true;
+      } else if (element.id && KNOWN_BAIT_NAMES.has(element.id.toLowerCase())) {
+        result = true;
+      } else {
+        result = CAMEL_AD_PATTERN.test(haystack);
+      }
+    }
     cache.set(element, result);
     return result;
+  }
+  function createBaitMatcher(extraSelectors = []) {
+    if (extraSelectors.length === 0) return isBaitElement;
+    return (element) => {
+      if (isBaitElement(element)) return true;
+      for (const selector of extraSelectors) {
+        try {
+          if (element.matches(selector)) return true;
+        } catch {
+        }
+      }
+      return false;
+    };
   }
 
   // src/core/dom-guard.ts
@@ -722,7 +809,8 @@
     /blocker/i,
     /honeypot/i,
     /bait/i,
-    /pxf\.gif/i
+    /pxf\.gif/i,
+    /popunder(?:\.gif)?/i
   ];
   var OWN_ASSET_PATTERN = /\.user\.js(?:$|[?#])/i;
   var MAX_REPORTED_URLS = 50;
@@ -1569,7 +1657,8 @@
       report({ type: "adapter-matched", detail: adapter.id, at: Date.now() });
       log.debug("active adapter", adapter.id);
     }
-    installStealthHooks(isBaitElement, log);
+    const isBait2 = createBaitMatcher(adapter?.baitSelectors ?? []);
+    installStealthHooks(isBait2, log);
     const adapterProbeUrls = adapter?.detectionUrls ?? [];
     installNetworkHooks({
       isDetectionUrl: (url) => isDefaultDetectionUrl(url) || adapterProbeUrls.some((pattern) => pattern.test(url)),
@@ -1596,7 +1685,7 @@
       adapter,
       log,
       report,
-      isBait: isBaitElement,
+      isBait: isBait2,
       restorePageState
     });
     installPanel({ getEvents: () => events, settings, log });

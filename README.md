@@ -28,7 +28,7 @@ scripts and makes the probes report a healthy page.
 | Stealth hooks | Makes bait elements report a non-zero box, overrides `display:none` / `visibility:hidden` for bait elements, and hides `navigator.brave` |
 | Network hooks | Answers adblock probe requests with a synthetic `200`, so a blocked probe does not look blocked |
 | DOM guard | Finds adblock walls by text + overlay geometry, removes the container, and restores scroll / blur / pointer-events |
-| Adapters | Per-site selectors and probe patterns; `intercelestial.com` ships as the first adapter |
+| Adapters | Per-site selectors and probe patterns: `intercelestial.com` and `linegee.net`, plus a generic fallback |
 
 ## Install (Brave)
 

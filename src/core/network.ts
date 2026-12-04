@@ -30,6 +30,7 @@ const PATH_PATTERNS: readonly RegExp[] = [
   /honeypot/i,
   /bait/i,
   /pxf\.gif/i,
+  /popunder(?:\.gif)?/i,
 ];
 
 // The userscript must never treat its own bundle as a probe target.

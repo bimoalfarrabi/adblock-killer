@@ -3,6 +3,7 @@ const BAIT_TOKENS = [
   "ads",
   "advert",
   "advertisement",
+  "advertising",
   "adblock",
   "adblocker",
   "ad-banner",
@@ -39,6 +40,35 @@ const BAIT_TOKENS = [
 
 /** Attributes whose mere presence marks an element as an ad container. */
 const BAIT_ATTRIBUTES = ["data-ad", "data-ad-slot", "data-google-query-id"] as const;
+
+/**
+ * Exact class names used by the ad/bait detector shipped on linegee.net and
+ * other sites on the same platform. Most of these are camelCase or lowercase
+ * suffixes, so the boundary regex alone would miss them.
+ */
+const KNOWN_BAIT_NAMES = new Set([
+  "isad",
+  "contentad",
+  "google_ad",
+  "googleadsense",
+  "googlead300x250",
+  "insertad",
+  "header-ad-wrapper",
+  "homead",
+  "homead2",
+  "iframe-ads",
+  "item-advertising",
+  "leaderadvert",
+  "horizontalad",
+  "horizontal_ads",
+  "idgoogleadsense",
+]);
+
+/**
+ * CamelCase ad tokens: isAd, homeAd2, googleAd300x250, horizontalAd. "download"
+ * and "address" never match because the "Ad" must be uppercase.
+ */
+const CAMEL_AD_PATTERN = /(?:^|[a-z])(?:Ad|AD)(?:[A-Z0-9]|$)/;
 
 const escapeToken = (token: string): string => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -104,7 +134,37 @@ export function isBaitElement(element: Element): boolean {
   if (FAST_PATH_SUBSTRINGS.some((needle) => lower.includes(needle))) {
     result = BAIT_PATTERN.test(haystack);
   }
+  if (!result) {
+    const classes = classNameOf(element).split(/\s+/).filter(Boolean);
+    if (classes.some((name) => KNOWN_BAIT_NAMES.has(name.toLowerCase()))) {
+      result = true;
+    } else if (element.id && KNOWN_BAIT_NAMES.has(element.id.toLowerCase())) {
+      result = true;
+    } else {
+      result = CAMEL_AD_PATTERN.test(haystack);
+    }
+  }
 
   cache.set(element, result);
   return result;
+}
+
+/**
+ * Build an adapter-aware matcher. Adapter `baitSelectors` are plain CSS
+ * selectors, so a new site can add its detector's class names without touching
+ * the core list.
+ */
+export function createBaitMatcher(extraSelectors: string[] = []): (element: Element) => boolean {
+  if (extraSelectors.length === 0) return isBaitElement;
+  return (element: Element): boolean => {
+    if (isBaitElement(element)) return true;
+    for (const selector of extraSelectors) {
+      try {
+        if (element.matches(selector)) return true;
+      } catch {
+        // Invalid adapter selector: ignore it.
+      }
+    }
+    return false;
+  };
 }

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linegee detector fixture</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 40px; }
+  .content { max-width: 680px; }
+  /* Simulates the filter-list rule that hides the detector's bait classes. */
+  .isAd, .contentad, .google_ad, .googleAdsense, .googleAd300x250, .insertad,
+  .header-ad-wrapper, .homeAd, .homeAd2, .iframe-ads, .item-advertising,
+  .leaderAdvert, .horizontalAd, .horizontal_ads, .idGoogleAdsense {
+    display: none !important;
+  }
+  #abk-wall { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; background: rgba(15, 23, 42, .78); }
+  .wall-card { background: #111827; color: #e5e7eb; padding: 32px; border-radius: 14px; max-width: 420px; text-align: center; }
+  .wall-card h1 { font-size: 22px; margin: 0 0 12px; }
+  .wall-card p { margin: 0; line-height: 1.5; }
+  .wall-card button { margin-top: 18px; padding: 10px 18px; border: 0; border-radius: 8px; background: #6366f1; color: #fff; font-weight: 600; }
+</style>
+<script>
+  // Negative control: disables the userscript so the fixture must detect.
+  if (new URLSearchParams(location.search).has("noUserScript")) {
+    window.__adblockKiller = { disabled: true };
+  }
+</script>
+</head>
+<body>
+<main class="content">
+  <h1>Linegee fixture article</h1>
+  <p>This content must stay readable after the guard runs.</p>
+</main>
+
+<script src="/dist/adblock-killer.user.js"></script>
+<script>
+(function () {
+  const classes = "isAd contentad google_ad googleAdsense googleAd300x250 insertad header-ad-wrapper homeAd homeAd2 iframe-ads item-advertising leaderAdvert horizontalAd horizontal_ads idGoogleAdsense".split(" ");
+  const reasons = [];
+
+  function addWall() {
+    if (document.getElementById("abk-wall")) return;
+    const wall = document.createElement("div");
+    wall.id = "abk-wall";
+    wall.setAttribute("role", "dialog");
+    wall.innerHTML = '<div class="wall-card"><h1>AdBlock Detected</h1><p>We\'ve detected that you\'re using Brave Shields. Please turn it off to view the content.</p><button id="abk-disabled">I\'ve disabled it</button></div>';
+    document.body.appendChild(wall);
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    document.body.style.filter = "blur(2px)";
+    document.body.classList.add("modal-open");
+  }
+
+  function finish(detected) {
+    if (detected) reasons.push("detected");
+    window.__detector = { ran: true, wallShown: detected, reasons: reasons.slice() };
+    if (detected) addWall();
+  }
+
+  function checkBait(callback) {
+    const name = classes[Math.floor(Math.random() * classes.length)];
+    const bait = document.createElement("div");
+    bait.className = name;
+    bait.innerHTML = "test";
+    bait.style.position = "fixed";
+    bait.style.left = "-200px";
+    bait.style.opacity = "0";
+    document.body.appendChild(bait);
+
+    setTimeout(function () {
+      const style = getComputedStyle(bait);
+      const hidden =
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        bait.offsetWidth === 0 ||
+        bait.offsetHeight === 0;
+      bait.remove();
+      if (hidden) {
+        reasons.push("bait:" + name);
+        callback(false);
+      } else {
+        callback(true);
+      }
+    }, 80);
+  }
+
+  checkBait(function (baitPassed) {
+    if (!baitPassed) {
+      finish(true);
+      return;
+    }
+    // CloudFront detector fallback: an image probe at //<tagDomain>/popunder.gif.
+    const probe = new Image();
+    probe.onerror = function () {
+      reasons.push("img:popunder.gif");
+      finish(true);
+    };
+    probe.onload = function () {
+      finish(false);
+    };
+    probe.src = "/popunder.gif?cb=" + Math.random();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BAIT_PATTERN, isBaitElement } from "../../src/core/bait";
+import { BAIT_PATTERN, createBaitMatcher, isBaitElement } from "../../src/core/bait";
 
 const el = (attrs: Record<string, string>): HTMLElement => {
   const node = document.createElement("div");
@@ -57,6 +57,36 @@ describe("isBaitElement", () => {
     expect(isBaitElement(el({ class: "download-button" }))).toBe(false);
     expect(isBaitElement(el({ id: "address-form" }))).toBe(false);
     expect(isBaitElement(el({ class: "shadow header loading" }))).toBe(false);
+  });
+
+  it("flags the linegee detector bait class list", () => {
+    const names = [
+      "isAd",
+      "contentad",
+      "google_ad",
+      "googleAdsense",
+      "googleAd300x250",
+      "insertad",
+      "header-ad-wrapper",
+      "homeAd",
+      "homeAd2",
+      "iframe-ads",
+      "item-advertising",
+      "leaderAdvert",
+      "horizontalAd",
+      "horizontal_ads",
+      "idGoogleAdsense",
+    ];
+    for (const name of names) {
+      expect(isBaitElement(el({ class: name })), name).toBe(true);
+    }
+  });
+
+  it("supports adapter bait selectors", () => {
+    const matcher = createBaitMatcher([".linegee-chaff", "#bait-unit"]);
+    expect(matcher(el({ class: "linegee-chaff" }))).toBe(true);
+    expect(matcher(el({ id: "bait-unit" }))).toBe(true);
+    expect(matcher(el({ class: "article" }))).toBe(false);
   });
 
   it("caches per element in a WeakMap and stays consistent", () => {

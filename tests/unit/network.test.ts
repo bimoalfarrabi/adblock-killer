@@ -54,6 +54,7 @@ describe("isDefaultDetectionUrl", () => {
     expect(isDefaultDetectionUrl("https://example.com/static/adblock-detector.js")).toBe(true);
     expect(isDefaultDetectionUrl("https://example.com/api/ad-block/check")).toBe(true);
     expect(isDefaultDetectionUrl("https://example.com/pxf.gif?v=2")).toBe(true);
+    expect(isDefaultDetectionUrl("https://example.com/popunder.gif")).toBe(true);
     expect(isDefaultDetectionUrl("https://example.com/honeypot/beacon")).toBe(true);
     expect(isDefaultDetectionUrl("https://example.com/page?detect=1")).toBe(true);
   });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { adapters, resolveAdapter } from "../../src/adapters";
 import { genericAdapter } from "../../src/adapters/generic";
 import { intercelestialAdapter } from "../../src/adapters/intercelestial";
+import { linegeeAdapter } from "../../src/adapters/linegee";
 
 const GENERIC_PROBES = [
   "https://pagead2.googlesyndication.com/getconfig",
@@ -21,12 +22,24 @@ const INTERCELESTIAL_PROBES = [
   "https://openfpcdn.io/fingerprint/v4",
 ];
 
+const LINEGEE_PROBES = [
+  "https://linegee.net/popunder.gif",
+  "https://d3dq75ilej3qlf.cloudfront.net/?liqdd=1652737",
+  "https://fstatic.netpub.media/static/x.js",
+  "https://hostileconductive.com/x/invoke.js",
+];
+
 describe("adapters", () => {
   it("resolves intercelestial.com to the intercelestial adapter", () => {
     expect(resolveAdapter(new URL("https://intercelestial.com/article"))?.id).toBe("intercelestial");
     expect(
       resolveAdapter(new URL("https://www.intercelestial.com/article"))?.id,
     ).toBe("intercelestial");
+  });
+
+  it("resolves linegee.net to the linegee adapter", () => {
+    expect(resolveAdapter(new URL("https://linegee.net/"))?.id).toBe("linegee");
+    expect(resolveAdapter(new URL("https://www.linegee.net/article.html"))?.id).toBe("linegee");
   });
 
   it("resolves other sites to the generic adapter", () => {
@@ -50,7 +63,7 @@ describe("adapters", () => {
   });
 
   it("registers adapters in site-first order", () => {
-    expect(adapters.map((adapter) => adapter.id)).toEqual(["intercelestial", "generic"]);
+    expect(adapters.map((adapter) => adapter.id)).toEqual(["intercelestial", "linegee", "generic"]);
   });
 
   it("matches hostnames as specified", () => {
@@ -84,6 +97,12 @@ describe("adapters", () => {
       expect(
         (intercelestialAdapter.detectionUrls ?? []).some((pattern) => pattern.test(url)),
         `intercelestial probe not matched: ${url}`,
+      ).toBe(true);
+    }
+    for (const url of LINEGEE_PROBES) {
+      expect(
+        (linegeeAdapter.detectionUrls ?? []).some((pattern) => pattern.test(url)),
+        `linegee probe not matched: ${url}`,
       ).toBe(true);
     }
     expect(

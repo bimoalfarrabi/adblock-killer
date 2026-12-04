@@ -1,5 +1,5 @@
 import { resolveAdapter } from "./adapters";
-import { isBaitElement } from "./core/bait";
+import { createBaitMatcher } from "./core/bait";
 import { createDomGuard } from "./core/dom-guard";
 import { createLogger } from "./core/log";
 import { installNetworkHooks, isDefaultDetectionUrl } from "./core/network";
@@ -41,7 +41,8 @@ import { installPanel } from "./ui/panel";
 
   // Stealth hooks must be installed before any page script executes. The
   // userscript runs at document-start with @grant none, so this is page context.
-  installStealthHooks(isBaitElement, log);
+  const isBait = createBaitMatcher(adapter?.baitSelectors ?? []);
+  installStealthHooks(isBait, log);
 
   const adapterProbeUrls = adapter?.detectionUrls ?? [];
   installNetworkHooks({
@@ -74,7 +75,7 @@ import { installPanel } from "./ui/panel";
     adapter,
     log,
     report,
-    isBait: isBaitElement,
+    isBait,
     restorePageState,
   });
 

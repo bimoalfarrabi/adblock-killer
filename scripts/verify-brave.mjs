@@ -70,8 +70,32 @@ async function run(label, contextOptions) {
   return { label, ...result, errors };
 }
 
-async function runWallRemoval() {
+async function runLinegee(noUserScript) {
   const context = await browser.newContext();
+  await context.addInitScript(() => {
+    try {
+      Object.defineProperty(navigator, "brave", {
+        value: { isBrave: () => Promise.resolve(true) },
+        configurable: true,
+      });
+    } catch (error) {}
+  });
+  if (!noUserScript) await context.addInitScript({ content: userscript });
+
+  const page = await context.newPage();
+  const url = `${baseUrl}/tests/fixtures/linegee-detector.html${noUserScript ? "?noUserScript=1" : ""}`;
+  await page.goto(url, { waitUntil: "networkidle" });
+  await page.waitForTimeout(1200);
+  const result = await page.evaluate(() => ({
+    detector: window.__detector ?? null,
+    wall: Boolean(document.querySelector("#abk-wall")),
+    events: (window.__adblockKiller?.events ?? []).map((event) => event.type),
+  }));
+  await context.close();
+  return result;
+}
+
+async function runWallRemoval() {  const context = await browser.newContext();
   await context.addInitScript(() => {
     try {
       Object.defineProperty(navigator, "brave", {
@@ -131,6 +155,19 @@ console.log(`\n[${wallOk ? "PASS" : "FAIL"}] wall-removal`);
 console.log(`  wall: ${wall.wall}`);
 console.log(`  overflow: "${wall.bodyOverflow}"  filter: "${wall.bodyFilter}"  modal-open: ${wall.hasModalClass}`);
 console.log(`  events: ${wall.events.join(", ") || "(none)"}`);
+
+const linegee = await runLinegee(false);
+const linegeeOk = linegee.detector?.wallShown === false && linegee.wall === false;
+if (!linegeeOk) failed = true;
+console.log(`\n[${linegeeOk ? "PASS" : "FAIL"}] linegee-detector`);
+console.log(`  wall: ${linegee.wall}  reasons: ${JSON.stringify(linegee.detector?.reasons ?? [])}`);
+console.log(`  events: ${linegee.events.join(", ") || "(none)"}`);
+
+const linegeeNegative = await runLinegee(true);
+const negativeOk = linegeeNegative.detector?.wallShown === true;
+if (!negativeOk) failed = true;
+console.log(`\n[${negativeOk ? "PASS" : "FAIL"}] linegee-detector-negative-control`);
+console.log(`  wallShown: ${linegeeNegative.detector?.wallShown}  reasons: ${JSON.stringify(linegeeNegative.detector?.reasons ?? [])}`);
 
 await browser.close();
 process.exit(failed ? 1 : 0);

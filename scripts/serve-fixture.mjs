@@ -24,7 +24,11 @@ const server = createServer(async (request, response) => {
   }
 
   // Simulates a request that Brave Shields would block or fail.
-  if (url.pathname.startsWith("/pagead2/") || url.pathname.startsWith("/adblock-probe")) {
+  if (
+    url.pathname.startsWith("/pagead2/") ||
+    url.pathname.startsWith("/adblock-probe") ||
+    url.pathname.startsWith("/popunder.gif")
+  ) {
     response.writeHead(404, { "content-type": "text/plain" });
     response.end("blocked by fixture");
     return;
