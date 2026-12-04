@@ -17,9 +17,12 @@ export const linegeeAdapter: SiteAdapter = {
     url.hostname === "linegee.net" || url.hostname.endsWith(".linegee.net"),
   overlayTextPatterns: [
     /adblock\s*detected/i,
+    /adblocker\s*detected/i,
     /brave\s*shields?/i,
     /turn\s*(it|them)\s*off/i,
     /i['’]ve\s*disabled/i,
+    /how\s*to\s*disable\s*your\s*adblocker/i,
+    /powered\s*by\s*antiadblock/i,
     /disable.{0,40}(adblock|blocker|shield)/i,
   ],
   overlaySelectors: [
@@ -29,6 +32,10 @@ export const linegeeAdapter: SiteAdapter = {
     '[id*="adblocker"]',
     '[class*="blocker-modal"]',
     '[id*="blocker-modal"]',
+    '[class*="aabc"]',
+    '[id*="aabc"]',
+    '[class*="antiadblock"]',
+    '[id*="antiadblock"]',
   ],
   detectionUrls: [
     /popunder\.gif/i,

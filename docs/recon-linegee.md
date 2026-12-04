@@ -77,3 +77,28 @@ uBlock Origin and a simulated `navigator.brave` reports:
   "events": ["adapter-matched", "network-faked"]
 }
 ```
+
+## AntiAdBlock Core (`/mbvdd` style wall)
+
+On some linegee pages the wall is not the generic ad-network modal: it is the
+**AntiAdBlock Core** product ("Adblocker detected", "HOW TO DISABLE YOUR
+ADBLOCKER", "powered by AntiAdBlock Core").
+
+Its documented contract is:
+
+- `window.AABC_DETECTION = { detected, blockerType, path, browser }`
+- a `CustomEvent` named `aabc:detection` dispatched on `window`, with the result
+  in `event.detail`
+
+The service deliberately returns **no result** to headless / WebDriver browsers,
+which is why a headless reproduction shows no wall. The contract is therefore
+covered by `tests/fixtures/aabc.html` and a negative control.
+
+`src/core/aabc.ts` installs before page scripts and does three things:
+
+1. rewrites the `aabc:detection` event detail to `detected: false`,
+2. keeps `window.AABC_DETECTION.detected` false even when the script writes the
+   real result,
+3. adds a capture-phase listener as a fallback.
+
+The site handler therefore takes its normal path and never renders the wall.

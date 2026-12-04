@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AntiAdBlock Core contract fixture</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 40px; }
+  #abk-wall { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; background: rgba(15, 23, 42, .78); }
+  .wall-card { background: #111827; color: #e5e7eb; padding: 32px; border-radius: 14px; max-width: 420px; text-align: center; }
+  .wall-card h1 { font-size: 22px; margin: 0 0 12px; }
+  .wall-card p { margin: 0; line-height: 1.5; }
+  .wall-card button { margin-top: 18px; padding: 10px 18px; border: 0; border-radius: 8px; background: #6366f1; color: #fff; font-weight: 600; }
+</style>
+<script>
+  // Negative control: disables the userscript so the fixture must show the wall.
+  if (new URLSearchParams(location.search).has("noUserScript")) {
+    window.__adblockKiller = { disabled: true };
+  }
+</script>
+</head>
+<body>
+<main>
+  <h1>AntiAdBlock Core fixture article</h1>
+  <p>This content must stay readable.</p>
+</main>
+
+<script src="/dist/adblock-killer.user.js"></script>
+<script>
+(function () {
+  function showWall() {
+    if (document.getElementById("abk-wall")) return;
+    const wall = document.createElement("div");
+    wall.id = "abk-wall";
+    wall.setAttribute("role", "dialog");
+    wall.innerHTML = '<div class="wall-card"><h1>Adblocker detected</h1><p>HOW TO DISABLE YOUR ADBLOCKER</p><button>I\'ve disabled it</button><button>Reload page</button><p>linegee.net · powered by AntiAdBlock Core</p></div>';
+    document.body.appendChild(wall);
+  }
+
+  // This is the site integration pattern from the AntiAdBlock Core docs.
+  window.addEventListener("aabc:detection", function (event) {
+    window.__aabcSeen = event.detail;
+    if (event.detail && event.detail.detected) showWall();
+  });
+  if (window.AABC_DETECTION && window.AABC_DETECTION.detected) showWall();
+
+  // Simulate the service's response (forced, because headless gets no result).
+  window.AABC_DETECTION = { detected: true, blockerType: "brave", path: "/mbvdd", browser: "Brave" };
+  window.dispatchEvent(
+    new CustomEvent("aabc:detection", {
+      detail: { detected: true, blockerType: "brave", path: "/mbvdd", browser: "Brave" },
+    }),
+  );
+})();
+</script>
+</body>
+</html>

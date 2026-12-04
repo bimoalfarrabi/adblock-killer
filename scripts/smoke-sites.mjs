@@ -12,6 +12,7 @@ const sites = [
   "https://en.wikipedia.org/wiki/Astronomy",
   "https://github.com/",
   "https://intercelestial.com/the-quasar/",
+  "https://linegee.net/mbvdd",
 ];
 
 let chromium;

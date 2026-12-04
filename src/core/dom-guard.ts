@@ -39,6 +39,9 @@ const WALL_PATTERNS: RegExp[] = [
   /brave\s*shields?/i,
   /disable.{0,40}(?:ad\s*-?\s*block(?:er)?|blocker|shields?)/i,
   /turn\s*off.{0,40}(?:ad\s*-?\s*block(?:er)?|blocker|shields?)/i,
+  /how\s*to\s*disable\s*your\s*adblocker/i,
+  /disable\s*your\s*adblocker/i,
+  /powered\s*by\s*antiadblock/i,
   /whitelist.{0,30}(?:us|site)/i,
   /support\s+us.{0,40}(?:disable|whitelist)/i,
 ];
@@ -46,9 +49,10 @@ const WALL_PATTERNS: RegExp[] = [
 const ACTION_PATTERN = /disable|disabled|continue|refresh|reload|whitelist/i;
 const AGGRESSIVE_PATTERN = /disable|turn\s*off|whitelist/i;
 const CONSENT_PATTERN = /cookie|consent|gdpr|privacy policy/i;
-const CONSENT_EXEMPTION = /adblock|ad-block|brave shields/i;
+const CONSENT_EXEMPTION = /adblock|ad-block|brave shields|antiadblock/i;
 const CONTENT_HINT_SELECTOR = "p, span, h1, h2, h3, button, a, img";
-const WALL_TAG_SELECTOR = "div, section, aside, dialog";
+const WALL_TAG_SELECTOR =
+  'div, section, aside, dialog, [role="dialog"], [aria-modal="true"]';
 
 function matchesAny(text: string, patterns: RegExp[]): boolean {
   for (const pattern of patterns) {

@@ -70,8 +70,7 @@ async function run(label, contextOptions) {
   return { label, ...result, errors };
 }
 
-async function runLinegee(noUserScript) {
-  const context = await browser.newContext();
+async function runLinegee(noUserScript) {  const context = await browser.newContext();
   await context.addInitScript(() => {
     try {
       Object.defineProperty(navigator, "brave", {
@@ -89,6 +88,32 @@ async function runLinegee(noUserScript) {
   const result = await page.evaluate(() => ({
     detector: window.__detector ?? null,
     wall: Boolean(document.querySelector("#abk-wall")),
+    events: (window.__adblockKiller?.events ?? []).map((event) => event.type),
+  }));
+  await context.close();
+  return result;
+}
+
+async function runAabc(noUserScript) {
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    try {
+      Object.defineProperty(navigator, "brave", {
+        value: { isBrave: () => Promise.resolve(true) },
+        configurable: true,
+      });
+    } catch (error) {}
+  });
+  if (!noUserScript) await context.addInitScript({ content: userscript });
+
+  const page = await context.newPage();
+  const url = `${baseUrl}/tests/fixtures/aabc.html${noUserScript ? "?noUserScript=1" : ""}`;
+  await page.goto(url, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const result = await page.evaluate(() => ({
+    wall: Boolean(document.querySelector("#abk-wall")),
+    seen: window.__aabcSeen ?? null,
+    globalDetected: window.AABC_DETECTION?.detected ?? null,
     events: (window.__adblockKiller?.events ?? []).map((event) => event.type),
   }));
   await context.close();
@@ -168,6 +193,21 @@ const negativeOk = linegeeNegative.detector?.wallShown === true;
 if (!negativeOk) failed = true;
 console.log(`\n[${negativeOk ? "PASS" : "FAIL"}] linegee-detector-negative-control`);
 console.log(`  wallShown: ${linegeeNegative.detector?.wallShown}  reasons: ${JSON.stringify(linegeeNegative.detector?.reasons ?? [])}`);
+
+const aabc = await runAabc(false);
+const aabcOk =
+  aabc.wall === false &&
+  aabc.seen?.detected === false &&
+  aabc.globalDetected === false;
+if (!aabcOk) failed = true;
+console.log(`\n[${aabcOk ? "PASS" : "FAIL"}] antiadblock-core-contract`);
+console.log(`  wall: ${aabc.wall}  event.detected: ${aabc.seen?.detected}  AABC_DETECTION.detected: ${aabc.globalDetected}`);
+
+const aabcNegative = await runAabc(true);
+const aabcNegativeOk = aabcNegative.wall === true && aabcNegative.seen?.detected === true;
+if (!aabcNegativeOk) failed = true;
+console.log(`\n[${aabcNegativeOk ? "PASS" : "FAIL"}] antiadblock-core-negative-control`);
+console.log(`  wall: ${aabcNegative.wall}  event.detected: ${aabcNegative.seen?.detected}`);
 
 await browser.close();
 process.exit(failed ? 1 : 0);

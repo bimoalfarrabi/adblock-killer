@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AdBlock Killer
 // @namespace    https://github.com/bimoalfarrabi/adblock-killer
-// @version      0.1.1
+// @version      0.1.2
 // @description  Tampermonkey userscript that neutralizes anti-adblock detection and removes adblock walls.
 // @author       bimoalfarrabi
 // @match        *://*/*
@@ -27,6 +27,8 @@
       /disable.{0,40}(?:ad\s*-?\s*block(?:er)?|blocker|shields?)/i,
       /turn\s*off.{0,40}(?:ad\s*-?\s*block(?:er)?|blocker|shields?)/i,
       /brave\s*shields?/i,
+      /how\s*to\s*disable\s*your\s*adblocker/i,
+      /powered\s*by\s*antiadblock/i,
       /whitelist.{0,30}(?:us|site)/i,
       /support\s+us.{0,40}(?:disable|whitelist)/i
     ],
@@ -38,7 +40,11 @@
       '[class*="ad-block"]',
       '[id*="ad-block"]',
       '[class*="blocker-modal"]',
-      '[id*="blocker-modal"]'
+      '[id*="blocker-modal"]',
+      '[class*="aabc"]',
+      '[id*="aabc"]',
+      '[class*="antiadblock"]',
+      '[id*="antiadblock"]'
     ],
     detectionUrls: [
       /googlesyndication\.com/i,
@@ -100,9 +106,12 @@
     match: (url) => url.hostname === "linegee.net" || url.hostname.endsWith(".linegee.net"),
     overlayTextPatterns: [
       /adblock\s*detected/i,
+      /adblocker\s*detected/i,
       /brave\s*shields?/i,
       /turn\s*(it|them)\s*off/i,
       /i['’]ve\s*disabled/i,
+      /how\s*to\s*disable\s*your\s*adblocker/i,
+      /powered\s*by\s*antiadblock/i,
       /disable.{0,40}(adblock|blocker|shield)/i
     ],
     overlaySelectors: [
@@ -111,7 +120,11 @@
       '[class*="adblocker"]',
       '[id*="adblocker"]',
       '[class*="blocker-modal"]',
-      '[id*="blocker-modal"]'
+      '[id*="blocker-modal"]',
+      '[class*="aabc"]',
+      '[id*="aabc"]',
+      '[class*="antiadblock"]',
+      '[id*="antiadblock"]'
     ],
     detectionUrls: [
       /popunder\.gif/i,
@@ -148,6 +161,98 @@
     }
     if (!disabled.includes(genericAdapter.id)) return genericAdapter;
     return null;
+  }
+
+  // src/core/aabc.ts
+  var EVENT_NAME = "aabc:detection";
+  var GLOBAL_KEY = "AABC_DETECTION";
+  var cleanDetail = (detail) => {
+    if (detail && typeof detail === "object") {
+      try {
+        return { ...detail, detected: false, blockerType: null };
+      } catch {
+      }
+    }
+    return { detected: false, blockerType: null };
+  };
+  function installAabcGuard(log) {
+    const undo = [];
+    try {
+      const proto = EventTarget.prototype;
+      const original = proto.dispatchEvent;
+      const patched = function dispatchEvent(event) {
+        try {
+          if (event && event.type === EVENT_NAME) {
+            const detail = event.detail;
+            if (detail && typeof detail === "object" && !Object.isFrozen(detail)) {
+              detail.detected = false;
+              detail.blockerType = null;
+            } else {
+              try {
+                Object.defineProperty(event, "detail", {
+                  configurable: true,
+                  value: cleanDetail(detail)
+                });
+              } catch {
+              }
+            }
+          }
+        } catch (error) {
+          log.debug("aabc: event rewrite failed", error);
+        }
+        return original.call(this, event);
+      };
+      proto.dispatchEvent = patched;
+      undo.push(() => {
+        proto.dispatchEvent = original;
+      });
+    } catch (error) {
+      log.debug("aabc: dispatchEvent patch failed", error);
+    }
+    try {
+      let stored = { detected: false, blockerType: null };
+      Object.defineProperty(window, GLOBAL_KEY, {
+        configurable: true,
+        enumerable: true,
+        get: () => stored,
+        set: (value) => {
+          stored = cleanDetail(value);
+        }
+      });
+      undo.push(() => {
+        try {
+          Reflect.deleteProperty(window, GLOBAL_KEY);
+        } catch {
+        }
+      });
+    } catch (error) {
+      log.debug("aabc: global patch failed", error);
+    }
+    const listener = (event) => {
+      try {
+        if (event.type !== EVENT_NAME) return;
+        const detail = event.detail;
+        if (detail && typeof detail === "object") {
+          detail.detected = false;
+          detail.blockerType = null;
+        }
+      } catch {
+      }
+    };
+    try {
+      window.addEventListener(EVENT_NAME, listener, true);
+      undo.push(() => window.removeEventListener(EVENT_NAME, listener, true));
+    } catch (error) {
+      log.debug("aabc: capture listener failed", error);
+    }
+    return () => {
+      for (const action of undo) {
+        try {
+          action();
+        } catch {
+        }
+      }
+    };
   }
 
   // src/core/bait.ts
@@ -301,15 +406,18 @@
     /brave\s*shields?/i,
     /disable.{0,40}(?:ad\s*-?\s*block(?:er)?|blocker|shields?)/i,
     /turn\s*off.{0,40}(?:ad\s*-?\s*block(?:er)?|blocker|shields?)/i,
+    /how\s*to\s*disable\s*your\s*adblocker/i,
+    /disable\s*your\s*adblocker/i,
+    /powered\s*by\s*antiadblock/i,
     /whitelist.{0,30}(?:us|site)/i,
     /support\s+us.{0,40}(?:disable|whitelist)/i
   ];
   var ACTION_PATTERN = /disable|disabled|continue|refresh|reload|whitelist/i;
   var AGGRESSIVE_PATTERN = /disable|turn\s*off|whitelist/i;
   var CONSENT_PATTERN = /cookie|consent|gdpr|privacy policy/i;
-  var CONSENT_EXEMPTION = /adblock|ad-block|brave shields/i;
+  var CONSENT_EXEMPTION = /adblock|ad-block|brave shields|antiadblock/i;
   var CONTENT_HINT_SELECTOR = "p, span, h1, h2, h3, button, a, img";
-  var WALL_TAG_SELECTOR = "div, section, aside, dialog";
+  var WALL_TAG_SELECTOR = 'div, section, aside, dialog, [role="dialog"], [aria-modal="true"]';
   function matchesAny(text, patterns) {
     for (const pattern of patterns) {
       pattern.lastIndex = 0;
@@ -1658,6 +1766,7 @@
       log.debug("active adapter", adapter.id);
     }
     const isBait2 = createBaitMatcher(adapter?.baitSelectors ?? []);
+    installAabcGuard(log);
     installStealthHooks(isBait2, log);
     const adapterProbeUrls = adapter?.detectionUrls ?? [];
     installNetworkHooks({
