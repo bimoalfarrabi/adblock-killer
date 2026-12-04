@@ -38,8 +38,14 @@ scripts and makes the probes report a healthy page.
 3. Reload the page. The script runs at `document-start`, so a hard reload is
    recommended the first time.
 
-For development, use **Install from URL** with the raw `dist/adblock-killer.user.js`
-from this repository.
+For development, use **Install from URL** with:
+
+```text
+https://raw.githubusercontent.com/bimoalfarrabi/adblock-killer/main/dist/adblock-killer.user.js
+```
+
+Tampermonkey checks the `@updateURL` on this URL, so future builds update
+automatically.
 
 ## Debug panel
 
